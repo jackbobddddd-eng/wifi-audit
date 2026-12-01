@@ -151,5 +151,54 @@ else
   printf '  ..   not connected, skipping live readiness checks\n'
 fi
 
+printf '\nlink-sniff\n'
+L="./link-sniff.py"
+if python3 -c "import ast,sys; ast.parse(open('$L').read())" 2>/dev/null; then
+  ok "link-sniff parses"
+else
+  bad "link-sniff parses" "syntax error"
+fi
+lsrc="$(cat "$L")"
+check_not "never deauthenticates" "$lsrc" "deauth"
+check_not "never injects" "$lsrc" "sendp("
+check_not "no monitor-mode switching" "$lsrc" "setairportpower"
+if ./link-sniff.py --list >/dev/null 2>&1; then ok "link-sniff --list works"; else bad "link-sniff --list works" ""; fi
+# build a synthetic capture and check the analyser reads it
+if python3 - "$PWD" <<'PY2'
+import struct, sys, time, os
+sys.path.insert(0, os.getcwd())
+def eth(src,dst,et,p=b""):
+    return bytes.fromhex(dst.replace(":",""))+bytes.fromhex(src.replace(":",""))+struct.pack("!H",et)+p
+def ip4(s,d,pr,sp,dp,p=b""):
+    h=struct.pack("!BBHHHBBH4s4s",0x45,0,20+len(p),1,0,64,pr,0,
+        bytes(map(int,s.split("."))),bytes(map(int,d.split("."))))
+    return h+struct.pack("!HHIIBBHHH",sp,dp,0,0,0x50,0x02,1024,0,0)+p
+me="aa:aa:aa:aa:aa:aa"; gw="bb:bb:bb:bb:bb:bb"; bc="ff:ff:ff:ff:ff:ff"
+fr=[eth(me,bc,0x0806,b"\x00"*28),
+    eth(me,gw,0x0800,ip4("192.168.1.10","192.168.1.1",17,5353,53,b"\x00"*20)),
+    eth(me,gw,0x0800,ip4("192.168.1.10","93.184.216.34",6,50000,443,b"\x00"*100)),
+    eth(me,"01:80:c2:00:00:03",0x888e,b"\x00"*60)]
+with open("/tmp/link-sniff-test.pcap","wb") as f:
+    f.write(struct.pack("<IHHiIII",0xa1b2c3d4,2,4,0,0,65535,1))
+    ts=int(time.time())
+    for i,x in enumerate(fr):
+        f.write(struct.pack("<IIII",ts+i,0,len(x),len(x))); f.write(x)
+PY2
+then
+  out="$(./link-sniff.py --read /tmp/link-sniff-test.pcap 2>&1)"
+  if printf '%s' "$out" | grep -q "frames       4"; then ok "counts frames"; else bad "counts frames" "$(printf '%s' "$out" | head -6)"; fi
+  if printf '%s' "$out" | grep -q "EAPOL frames"; then ok "spots a WPA handshake"; else bad "spots a WPA handshake" ""; fi
+  if printf '%s' "$out" | grep -qi "unencrypted queries"; then ok "flags cleartext DNS"; else bad "flags cleartext DNS" ""; fi
+  if printf '%s' "$out" | grep -q "93.184.216.34"; then ok "lists conversations"; else bad "lists conversations" ""; fi
+  if ./link-sniff.py --read /tmp/link-sniff-test.pcap --json | python3 -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null; then
+    ok "link-sniff --json parses"
+  else
+    bad "link-sniff --json parses" ""
+  fi
+  rm -f /tmp/link-sniff-test.pcap
+else
+  bad "synthetic capture built" "python could not write the pcap"
+fi
+
 printf '\n%s passed, %s failed\n\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

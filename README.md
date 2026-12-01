@@ -6,6 +6,9 @@
 > Testing deauth resilience with only this Mac: **`./deauth-readiness.sh`**.
 > Background on why there is no injector, and the bench plan that would be
 > legitimate: **[DECISION-deauth.md](DECISION-deauth.md)**, **[BENCH-TEST.md](BENCH-TEST.md)**.
+>
+> Capturing and reading the traffic on your own network: **`./link-sniff.py`**,
+> explained in **[SNIFFING.md](SNIFFING.md)**.
 
 A read-only security review of the Wi-Fi network you are connected to, on macOS.
 No dependencies, no `sudo`, no install — one shell script.
