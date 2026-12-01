@@ -134,5 +134,22 @@ else
   printf '  ..   not connected, skipping live resilience checks\n'
 fi
 
+printf '\ndeauth-readiness\n'
+D="./deauth-readiness.sh"
+if bash -n "$D" 2>/dev/null; then ok "bash -n (deauth-readiness)"; else bad "bash -n (deauth-readiness)" "syntax error"; fi
+dsrc="$(cat "$D")"
+check_not "never injects a frame" "$dsrc" "aireplay"
+check_not "no packet socket" "$dsrc" "AF_PACKET"
+check "only touches this Mac's own radio" "$dsrc" "networksetup -setairportpower"
+if djson="$("$D" --quick --json 2>/dev/null)"; then
+  if printf '%s' "$djson" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert "measurements" in d and "findings" in d' 2>/dev/null; then
+    ok "deauth-readiness --json parses"
+  else
+    bad "deauth-readiness --json parses" "python could not parse it"
+  fi
+else
+  printf '  ..   not connected, skipping live readiness checks\n'
+fi
+
 printf '\n%s passed, %s failed\n\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
