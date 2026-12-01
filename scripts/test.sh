@@ -106,5 +106,33 @@ check_not "no sudo required" "$src" "sudo "
 check "declares it is read-only" "$src" "Read-only"
 check "asks you to own the network" "$src" "you own"
 
+printf '\nresilience script\n'
+R="./wifi-resilience.sh"
+if bash -n "$R" 2>/dev/null; then ok "bash -n (resilience)"; else bad "bash -n (resilience)" "syntax error"; fi
+rsrc="$(cat "$R")"
+check_not "resilience never jams" "$rsrc" "aireplay"
+if printf '%s' "$rsrc" | grep -qiE '(^|[;&|])[[:space:]]*(deauth|aireplay|mdk[0-9]|bettercap)'; then
+  bad "resilience never deauthenticates" "found an attack command"
+else
+  ok "resilience never deauthenticates"
+fi
+check_not "resilience never needs sudo" "$rsrc" "sudo "
+check "resilience says a passcode cannot stop jamming" "$rsrc" "passcode does not stop it"
+if rjson="$("$R" --json 2>/dev/null)"; then
+  if printf '%s' "$rjson" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert "attacks" in d' 2>/dev/null; then
+    ok "resilience --json parses and has attacks"
+  else
+    bad "resilience --json parses" "python could not parse it"
+  fi
+  # never leak a password into the output, whatever is in the keychain
+  if printf '%s' "$rjson" | grep -qE '"passphrase": *"[^"]{8,}"'; then
+    bad "passphrase never printed" "a password value appears in the JSON"
+  else
+    ok "passphrase never printed"
+  fi
+else
+  printf '  ..   not connected, skipping live resilience checks\n'
+fi
+
 printf '\n%s passed, %s failed\n\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

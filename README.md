@@ -1,5 +1,8 @@
 # wifi-audit
 
+> Measuring what it would take to knock your Wi-Fi over, and what would hold?
+> See **[README-resilience.md](README-resilience.md)** and `./wifi-resilience.sh`.
+
 A read-only security review of the Wi-Fi network you are connected to, on macOS.
 No dependencies, no `sudo`, no install — one shell script.
 
